@@ -1,0 +1,4 @@
+# What the fuzzer finds is committed on purpose; its cache is not.
+/testdata/fuzz/**/cache
+*.test
+*.out

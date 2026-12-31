@@ -1,0 +1,46 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check (${{ matrix.os }}, go ${{ matrix.go }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        # The oldest Go that go.mod allows, and the newest.
+        go: ['1.22', stable]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: ${{ matrix.go }}
+      - name: The code is formatted
+        if: matrix.os == 'ubuntu-latest'
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: The module has no dependency
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          if grep -q '^require' go.mod || [ -e go.sum ]; then
+            echo "termtext must not depend on another module."; exit 1
+          fi
+      - run: go vet ./...
+      - run: go test -race ./...
+      - name: Fuzz for a short time
+        if: matrix.os == 'ubuntu-latest' && matrix.go == 'stable'
+        run: |
+          for target in FuzzClean FuzzQuote FuzzHighlight; do
+            go test -run '^$' -fuzz "^${target}\$" -fuzztime 20s .
+          done
