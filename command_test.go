@@ -8,15 +8,20 @@ import (
 	"testing"
 )
 
-// posixShell is the sh of this machine. Quote is for a POSIX shell, and on
-// Windows the command line of a process is passed in another way, so the
-// tests that start a shell do not run there.
-func posixShell() (string, bool) {
+// posixShells are the shells of this machine that Quote is for. On Windows
+// the command line of a process is passed in another way, so the tests that
+// start a shell do not run there.
+func posixShells() []string {
 	if runtime.GOOS == "windows" {
-		return "", false
+		return nil
 	}
-	sh, err := exec.LookPath("sh")
-	return sh, err == nil
+	var found []string
+	for _, name := range []string{"sh", "bash", "zsh", "dash"} {
+		if path, err := exec.LookPath(name); err == nil {
+			found = append(found, path)
+		}
+	}
+	return found
 }
 
 func TestQuote(t *testing.T) {
@@ -25,7 +30,11 @@ func TestQuote(t *testing.T) {
 		"git":          "git",
 		"--name=value": "--name=value",
 		"a/b.c,d:e@f":  "a/b.c,d:e@f",
-		"x~y":          "x~y",
+		"x~y":          "'x~y'",
+		"a=~/x":        "'a=~/x'",
+		"/a:~/b":       "'/a:~/b'",
+		"=ls":          "'=ls'",
+		"a=b":          "a=b",
 		"~/bin":        "'~/bin'",
 		"two words":    "'two words'",
 		"Your Name":    "'Your Name'",
@@ -56,122 +65,224 @@ func TestJoin(t *testing.T) {
 	}
 }
 
-// A shell must read a joined line as the arguments it was built from.
+// Every shell of this machine must read a joined line as the arguments it was
+// built from.
 func TestJoinGoesThroughAShell(t *testing.T) {
-	sh, ok := posixShell()
-	if !ok {
-		t.Skip("no POSIX sh on this machine")
+	shells := posixShells()
+	if len(shells) == 0 {
+		t.Skip("no POSIX shell on this machine")
 	}
-	args := []string{"", "plain", "two words", "it's", `"q"`, "$HOME", "`id`", "$(id)", "a;b", "a&&b", "*", "~", "~/x", "<in>", "a>b", "#c", "a\\b", "\\", "a\nb", "a\tb", "!x", "{a,b}", "-n", "日本 語", "'", "''", "a'b'c"}
+	args := []string{"", "plain", "two words", "it's", `"q"`, "$HOME", "`id`", "$(id)", "a;b", "a&&b", "*", "~", "~/x", "<in>", "a>b", "#c", "a\\b", "\\", "a\nb", "a\tb", "!x", "{a,b}", "-n", "日本 語", "'", "''", "a'b'c",
+		"=ls", "=nothing-of-that-name", "a=~/x", "PATH=/a:~/b", "a=b:~", "x=~root/a", "--prefix=~/x", "x~y", "%1", "a,b", "@x", "+x", "^x", "a^b", "[a]", "a?", "k=v"}
 	script := `for a in "$@"; do printf '%s\0' "$a"; done`
-	out, err := exec.Command(sh, "-c", "set -- "+Join(args...)+"; "+script).Output()
-	if err != nil {
-		t.Fatalf("sh: %v", err)
-	}
-	got := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
-	if len(got) != len(args) {
-		t.Fatalf("sh read %d arguments, want %d: %q", len(got), len(args), got)
-	}
-	for i := range args {
-		if got[i] != args[i] {
-			t.Errorf("argument %d: sh read %q, want %q", i, got[i], args[i])
+	for _, sh := range shells {
+		out, err := exec.Command(sh, "-c", "set -- "+Join(args...)+"; "+script).Output()
+		if err != nil {
+			t.Fatalf("%s: %v", sh, err)
+		}
+		got := strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00")
+		if len(got) != len(args) {
+			t.Fatalf("%s read %d arguments, want %d: %q", sh, len(got), len(args), got)
+		}
+		for i := range args {
+			if got[i] != args[i] {
+				t.Errorf("argument %d: %s read %q, want %q", i, sh, got[i], args[i])
+			}
 		}
 	}
 }
 
 func FuzzQuote(f *testing.F) {
-	sh, ok := posixShell()
-	if !ok {
-		f.Skip("no POSIX sh on this machine")
+	shells := posixShells()
+	if len(shells) == 0 {
+		f.Skip("no POSIX shell on this machine")
 	}
-	for _, seed := range []string{"", "a b", "it's", "$x", "~", "\\", "a\nb"} {
+	for _, seed := range []string{"", "a b", "it's", "$x", "~", "\\", "a\nb", "=ls", "a=~", "a:~/b", "^", "!"} {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
 		if strings.ContainsRune(s, 0) {
 			t.Skip("an argument cannot hold a NUL")
 		}
-		out, err := exec.Command(sh, "-c", "printf %s "+Quote(s)).Output()
-		if err != nil || string(out) != s {
-			t.Fatalf("sh read %q for Quote(%q) = %q (%v)", out, s, Quote(s), err)
+		for _, sh := range shells {
+			out, err := exec.Command(sh, "-c", "printf %s "+Quote(s)).Output()
+			if err != nil || string(out) != s {
+				t.Fatalf("%s read %q for Quote(%q) = %q (%v)", sh, out, s, Quote(s), err)
+			}
 		}
 	})
 }
 
-func TestHighlight(t *testing.T) {
-	const g, c, y, r = green, cyan, yellow, noColor
+func TestCommand(t *testing.T) {
+	const (
+		flag, flagOff = "\x1b[36m", "\x1b[39m"
+		ph, phOff     = "\x1b[4;33m", "\x1b[24;39m"
+	)
+	f := func(s string) string { return flag + s + flagOff }
+	p := func(s string) string { return ph + s + phOff }
 	tests := []struct{ name, in, want string }{
-		{"plain flags", "dm run -v --level", g + "dm run " + c + "-v" + g + " " + c + "--level" + g + r},
-		{"flag with value colors only the name", "--level=high", g + c + "--level" + g + "=high" + r},
-		{"placeholder", "dm run <file>", g + "dm run " + y + "<file>" + g + r},
-		{"quoted text stays plain", `dm say "hello -x"`, g + `dm say "hello -x"` + r},
-		{"negative number is not a flag", "dm add -5", g + "dm add -5" + r},
-		{"redirect is not a placeholder", "dm run > out.txt", g + "dm run > out.txt" + r},
-		{"tab becomes a space", "dm\t-v", g + "dm " + c + "-v" + g + r},
-		{"open quote keeps the rest plain", "dm 'a -v", g + "dm 'a -v" + r},
-		{"escape sequences are replaced", "dm \x1b[31m-v", g + "dm \ufffd[31m-v" + r},
-		{"line end cannot start a row", "dm\n-v", g + "dm " + c + "-v" + g + r},
+		{"plain flags", "dm run -v --level", "dm run " + f("-v") + " " + f("--level")},
+		{"of a flag with a value only the name", "--level=high", f("--level") + "=high"},
+		{"placeholder", "dm run <file>", "dm run " + p("<file>")},
+		{"placeholder as the value of a flag", "dm --out=<dir>", "dm " + f("--out") + "=" + p("<dir>")},
+		{"placeholder inside a word", "git push origin <branch>:main", "git push origin " + p("<branch>") + ":main"},
+		{"quoted text stays plain", `dm say "hello -x <y>"`, `dm say "hello -x <y>"`},
+		{"negative number is no flag", "dm add -5", "dm add -5"},
+		{"redirection is no placeholder", "dm run > out.txt < in.txt", "dm run > out.txt < in.txt"},
+		{"nothing is a flag after two dashes", "rm -f -- -rf", "rm " + f("-f") + " -- -rf"},
+		{"tab becomes a space", "dm\t-v", "dm " + f("-v")},
+		{"open quote keeps the rest plain", "dm 'a -v", "dm 'a -v"},
+		{"escape sequences are replaced", "dm \x1b[31m-v", "dm \ufffd[31m-v"},
+		{"line end cannot start a row", "dm\n-v", "dm " + f("-v")},
 		{"empty", "", ""},
 	}
+	on := NewStyle(true)
 	for _, tt := range tests {
+		if got := on.Command(tt.in); got != tt.want {
+			t.Errorf("%s: Command(%q)\n got %q\nwant %q", tt.name, tt.in, got, tt.want)
+		}
 		if got := Highlight(tt.in); got != tt.want {
-			t.Errorf("%s: Highlight(%q)\n got %q\nwant %q", tt.name, tt.in, got, tt.want)
+			t.Errorf("%s: Highlight differs from the style with color on: %q", tt.name, got)
+		}
+		for _, off := range []Style{{}, NewStyle(false)} {
+			if got := off.Command(tt.in); got != Line(tt.in) {
+				t.Errorf("%s: without color Command(%q) = %q", tt.name, tt.in, got)
+			}
 		}
 	}
 }
 
-func FuzzHighlight(f *testing.F) {
-	for _, seed := range []string{"", "git config --global user.name <name>", "a 'b c' -x", "\x1b[31m", "a\nb", "--x=\x1b]0;t\x07"} {
+func TestPalette(t *testing.T) {
+	green := NewStyle(true).WithPalette(Palette{Command: Green, Flag: Cyan, Placeholder: Yellow})
+	got := green.Command("dm run -v <file>")
+	want := "\x1b[32mdm run \x1b[39m\x1b[36m-v\x1b[39m\x1b[32m \x1b[39m\x1b[33m<file>\x1b[39m"
+	if got != want {
+		t.Errorf("got %q\nwant %q", got, want)
+	}
+	same := NewStyle(true).WithPalette(Palette{Command: Bold, Flag: Bold, Placeholder: Bold})
+	if got, want := same.Command("dm -v <x>"), "\x1b[1mdm -v <x>\x1b[22m"; got != want {
+		t.Errorf("one look for all: got %q, want %q", got, want)
+	}
+}
+
+func TestPaint(t *testing.T) {
+	on := NewStyle(true)
+	for _, tt := range []struct {
+		a    Attr
+		want string
+	}{
+		{0, "x"},
+		{Bold, "\x1b[1mx\x1b[22m"},
+		{Dim, "\x1b[2mx\x1b[22m"},
+		{Bold | Dim, "\x1b[1;2mx\x1b[22m"},
+		{Underline, "\x1b[4mx\x1b[24m"},
+		{Black, "\x1b[30mx\x1b[39m"},
+		{White, "\x1b[37mx\x1b[39m"},
+		{Red | Bold | Underline, "\x1b[1;4;31mx\x1b[22;24;39m"},
+		{Attr(9), "x"},
+		{Attr(15), "x"},
+		{Attr(0x80), "x"},
+	} {
+		if got := on.Paint(tt.a, "x"); got != tt.want {
+			t.Errorf("Paint(%#x) = %q, want %q", uint8(tt.a), got, tt.want)
+		}
+	}
+	if got := on.Bold("x") + on.Dim("y") + on.Paint(Red, ""); got != "\x1b[1mx\x1b[22m\x1b[2my\x1b[22m" {
+		t.Errorf("Bold, Dim, empty text: %q", got)
+	}
+	var off Style
+	if off.Color() || !on.Color() || off.Paint(Red|Bold, "x") != "x" || off.Bold("x") != "x" || off.Dim("x") != "x" {
+		t.Error("a style without color styles")
+	}
+	// Every look that a caller can pass gives style sequences only.
+	for a := 0; a < 256; a++ {
+		if got := on.Paint(Attr(a), "x"); Plain(got) != "x" || escapesOutsideStyles(got) != 0 {
+			t.Fatalf("Paint(%#x) = %q", a, got)
+		}
+	}
+}
+
+func FuzzCommand(f *testing.F) {
+	for _, seed := range []string{"", "git config --global user.name <name>", "a 'b c' -x", "\x1b[31m", "a\nb", "--x=\x1b]0;t\x07", "-- -x <a>", "<a><b>", "--f=<a>'<b>"} {
 		f.Add(seed)
 	}
-	strip := strings.NewReplacer(green, "", cyan, "", yellow, "", noColor, "")
+	styles := []Style{NewStyle(true), NewStyle(true).WithPalette(Palette{Command: Green | Bold, Flag: Cyan, Placeholder: Yellow | Underline | Dim})}
 	f.Fuzz(func(t *testing.T, s string) {
-		got := Highlight(s)
-		if plain := strip.Replace(got); plain != Line(s) {
-			t.Fatalf("Highlight(%q) without its colours is %q, want %q", s, plain, Line(s))
+		for _, style := range styles {
+			got := style.Command(s)
+			if Plain(got) != Line(s) || styleSequence.ReplaceAllString(got, "") != Line(s) {
+				t.Fatalf("Command(%q) without its styles is %q, want %q", s, Plain(got), Line(s))
+			}
 		}
 	})
 }
 
-func TestEnabled(t *testing.T) {
+func TestColorWanted(t *testing.T) {
+	for _, tt := range []struct {
+		noColor, term string
+		want          bool
+	}{
+		{"", "xterm-256color", true},
+		{"", "", true},
+		{"1", "xterm", false},
+		{"0", "xterm", false},
+		{"", "dumb", false},
+	} {
+		env := map[string]string{"NO_COLOR": tt.noColor, "TERM": tt.term}
+		if got := colorWanted(func(k string) string { return env[k] }); got != tt.want {
+			t.Errorf("NO_COLOR=%q TERM=%q: %v, want %v", tt.noColor, tt.term, got, tt.want)
+		}
+	}
+}
+
+func TestColorEnabled(t *testing.T) {
 	t.Setenv("NO_COLOR", "")
 	t.Setenv("TERM", "xterm")
-	if Enabled(&strings.Builder{}) {
-		t.Error("a buffer gets colour")
+	if ColorEnabled(&strings.Builder{}) {
+		t.Error("a buffer gets color")
 	}
 	file, err := os.CreateTemp(t.TempDir(), "out")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer file.Close()
-	if Enabled(file) {
-		t.Error("a file gets colour")
-	}
 	r, w, err := os.Pipe()
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer r.Close()
 	defer w.Close()
-	if Enabled(w) {
-		t.Error("a pipe gets colour")
-	}
-	// A terminal, when the test has one: colour unless NO_COLOR or a dumb TERM says no.
-	tty, err := os.OpenFile("/dev/tty", os.O_WRONLY, 0)
+	null, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
 	if err != nil {
-		return
+		t.Fatal(err)
 	}
-	defer tty.Close()
-	if !Enabled(tty) {
-		t.Error("a terminal gets no colour")
+	defer null.Close()
+	for name, f := range map[string]*os.File{"a file": file, "a pipe": w, "the null device": null} {
+		if ColorEnabled(f) || isTerminal(f) || charDevice(f) || StyleFor(f).Color() {
+			t.Errorf("%s gets color", name)
+		}
+	}
+	if ColorEnabled(NewWriter(os.Stderr)) {
+		t.Error("a writer around a file is taken for a terminal")
+	}
+	tty, closeAll, err := openTerminal()
+	if err != nil {
+		if runtime.GOOS == "linux" || runtime.GOOS == "darwin" {
+			t.Fatalf("no terminal for the test: %v", err)
+		}
+		t.Skipf("the case of a terminal did not run: %v", err)
+	}
+	defer closeAll()
+	if !isTerminal(tty) || !ColorEnabled(tty) || !StyleFor(tty).Color() {
+		t.Error("a terminal gets no color")
 	}
 	t.Setenv("NO_COLOR", "1")
-	if Enabled(tty) {
-		t.Error("NO_COLOR does not turn colour off")
+	if ColorEnabled(tty) {
+		t.Error("NO_COLOR does not turn color off")
 	}
 	t.Setenv("NO_COLOR", "")
 	t.Setenv("TERM", "dumb")
-	if Enabled(tty) {
-		t.Error("TERM=dumb does not turn colour off")
+	if ColorEnabled(tty) {
+		t.Error("TERM=dumb does not turn color off")
 	}
 }

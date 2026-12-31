@@ -5,6 +5,39 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-31
+
+Version 0.1.0 is retracted: use this one.
+Three reviews of 0.1.0 found the faults below.
+
+### Changed
+
+- **Breaking:** `Enabled` is now `ColorEnabled`.
+- **Breaking:** `Highlight` has new looks. The command has the color of the terminal's text, a flag is cyan, and a placeholder is yellow and underlined. Each piece ends with the code of its own look and not with a reset.
+- `Styled` removes complete control sequences that are no style, such as a cursor move or a window title, without a mark. A carriage return alone becomes a line end, so a progress line is readable.
+- `NewWriter` puts together a character or a CRLF pair that is split across two writes.
+
+### Added
+
+- `Style` decides once whether a program colors: `StyleFor(w)`, `NewStyle(bool)`, and the methods `Command`, `Paint`, `Bold`, `Dim` and `Color`.
+- `Palette`, `DefaultPalette` and `Style.WithPalette` choose the looks of a command line from a fixed set: eight colors, `Bold`, `Dim` and `Underline`.
+- `IsClean` says whether `Line` would change a text, so that a program prints no command for a value that cannot be shown.
+- `Plain` removes color and style sequences, to measure, pad and compare styled text.
+- `IsName` and `IsWord` check a plain name and a word that needs no quotes.
+- An example for every function, and a table "What to call" in the README and the package documentation.
+
+### Fixed
+
+- `Quote` left a word that starts with `=` without quotes, and zsh reads `=name` as the path of a command.
+- `Quote` left a `~` inside a word without quotes, and bash expands it after `=` and `:`.
+- `Untrusted` printed the raw text with a verb that is wrong for a string, such as `%d`.
+- `ColorEnabled` was true for the null device. It now asks the terminal driver on Linux and macOS, and the console on Windows.
+- `Styled` replaced a sequence that sets the colors of text and background with 24 bits each, because it was longer than 32 bytes.
+- `Styled` put its closing reset after the last line end, and added one when the text had closed its styles itself.
+- `Highlight` gave a placeholder inside a word no look (`--out=<dir>`), and took a word after `--` for a flag.
+- A row of variation selectors, which can carry hidden text, and the interlinear annotation characters passed `Line` and `Text`. One variation selector after a character still stays.
+- The tests ran `Quote` through `sh` only, and no test reached a terminal. They now run through every POSIX shell of the machine and open a pseudo-terminal.
+
 ## 0.1.0 - 2026-12-31
 
 ### Added

@@ -36,11 +36,20 @@ jobs:
           if grep -q '^require' go.mod || [ -e go.sum ]; then
             echo "termtext must not depend on another module."; exit 1
           fi
+      - name: zsh, for the tests of Quote
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get install --yes --no-install-recommends zsh
       - run: go vet ./...
+      - name: The code builds for systems that no job runs on
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          for target in freebsd/amd64 openbsd/amd64 linux/arm64 js/wasm; do
+            GOOS="${target%/*}" GOARCH="${target#*/}" go vet .
+          done
       - run: go test -race ./...
       - name: Fuzz for a short time
         if: matrix.os == 'ubuntu-latest' && matrix.go == 'stable'
         run: |
-          for target in FuzzClean FuzzQuote FuzzHighlight; do
+          for target in FuzzClean FuzzQuote FuzzCommand; do
             go test -run '^$' -fuzz "^${target}\$" -fuzztime 20s .
           done
