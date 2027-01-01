@@ -6,8 +6,11 @@ Clean it once, where it enters the program, or carry it as `Untrusted`.
 ## One row, or prose
 
 ```go
-fmt.Println(termtext.Line(name))         // one row: a line end or a tab becomes a space
-fmt.Println(termtext.Text(description))  // prose: line ends and tabs stay
+// One row: a line end or a tab becomes a space.
+fmt.Println(termtext.Line(name))
+
+// Prose: line ends and tabs stay.
+fmt.Println(termtext.Text(description))
 ```
 
 A character that a terminal could act on becomes `�` (U+FFFD).
@@ -22,7 +25,8 @@ Give it the type `Untrusted`:
 
 ```go
 type Module struct {
-	Name termtext.Untrusted // prints clean with every verb of fmt
+	// Prints clean with every verb of fmt.
+	Name termtext.Untrusted
 }
 ```
 

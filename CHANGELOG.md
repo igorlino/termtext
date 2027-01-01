@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+### Added
+
+- A [website](https://igorlino.github.io/termtext/) that runs the package in the browser.
+
+### Changed
+
+- The README and the guides fit on a phone: no table has a column that is cut off.
+
 ## 0.3.1 - 2027-01-01
 
 ### Added

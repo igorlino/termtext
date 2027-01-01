@@ -16,6 +16,8 @@ DEJAVU is the folder with the .ttf files of DejaVu Sans Mono 2.37
 (https://dejavu-fonts.github.io, free license). Every letter becomes a path, so
 a reader needs no font.
 
+site/og.png is banner-narrow.svg, 1200 pixels wide, on a card of 1200 by 630.
+
 The finished frame is the default. Motion runs only under
 prefers-reduced-motion: no-preference, and all of it stops within 5 seconds
 (WCAG 2.2.2). Do not edit the SVG files by hand.

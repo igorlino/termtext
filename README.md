@@ -1,20 +1,22 @@
 # termtext
 
 <!-- rumdl-disable-next-line MD033 -->
-<picture><source media="(max-width: 700px)" srcset="docs/assets/banner-narrow.svg"><img src="docs/assets/banner.svg" alt="termtext banner. A terminal runs an example that lists three files. release notes.txt gets the command git add -- 'release notes.txt'. The names of the other two hold a text direction override and escape sequences: each of those characters is shown as a replacement character, and instead of a command there is the reason and the exact name."></picture>
+<a href="https://igorlino.github.io/termtext/"><picture><source media="(max-width: 700px)" srcset="docs/assets/banner-narrow.svg"><img src="docs/assets/banner.svg" alt="termtext banner. A terminal runs an example that lists three files. release notes.txt gets the command git add -- 'release notes.txt'. The names of the other two hold a text direction override and escape sequences: each of those characters is shown as a replacement character, and instead of a command there is the reason and the exact name. Links to the termtext website."></picture></a>
 
 **Print text that your program did not write, without letting it control the terminal.**
 `termtext` is a Go package for command line programs.
 It makes foreign text safe to print, quotes a command so that a person can paste it, and colors that command.
 It has no dependency outside the standard library.
 
-[Package documentation](https://pkg.go.dev/github.com/igorlino/termtext) · [Guides](#documentation) · [Security](SECURITY.md)
+[Try it in your browser](https://igorlino.github.io/termtext/) · [Package documentation](https://pkg.go.dev/github.com/igorlino/termtext) · [Guides](#documentation) · [Security](SECURITY.md)
 
 ## Quickstart
 
 ```sh
-go get github.com/igorlino/termtext    # Go 1.22 or later
+go get github.com/igorlino/termtext
 ```
+
+It needs Go 1.22 or later.
 
 ```go
 package main
@@ -27,7 +29,8 @@ import (
 )
 
 func main() {
-	out := termtext.StyleFor(os.Stdout) // color only when stdout is a terminal
+	// Color only when stdout is a terminal.
+	out := termtext.StyleFor(os.Stdout)
 
 	for _, name := range []string{"release notes.txt", "invoice\u202efdp.exe"} {
 		fmt.Println(termtext.Line(name))
@@ -70,11 +73,12 @@ The repair is short, and it is easy to get half right:
 
 ### Instead of
 
-| You use | It is for | What `termtext` adds |
-| --- | --- | --- |
-| [`stripansi`](https://github.com/acarl005/stripansi), [`x/ansi`](https://github.com/charmbracelet/x/tree/main/ansi) | Removing escape sequences, to measure or store styled text | Carriage returns, backspaces and direction overrides are replaced too, and a mark stays where something was |
-| `%q`, `strconv.Quote` | Showing the exact value, in Go syntax | Text that reads as text: no quotes, no `\n` |
-| [`shellescape`](https://github.com/alessio/shellescape) | Quoting for a shell | Cleaning that leaves a mark, color, and quotes around a leading `=`, which zsh expands |
+- **[`stripansi`](https://github.com/acarl005/stripansi) or [`x/ansi`](https://github.com/charmbracelet/x/tree/main/ansi)** remove escape sequences, to measure or store styled text.
+  `termtext` also replaces carriage returns, backspaces and direction overrides, and leaves a mark where something was.
+- **`%q` or `strconv.Quote`** show the exact value, in Go syntax.
+  `termtext` gives text that reads as text, without quotes and `\n`.
+- **[`shellescape`](https://github.com/alessio/shellescape)** quotes for a shell.
+  `termtext` adds cleaning that leaves a mark, color, and quotes around a leading `=`, which zsh expands.
 
 To show the exact value of a name, `%+q` is the right tool, as in the example above.
 For an `Untrusted`, give it `string(u)`.
@@ -91,8 +95,8 @@ For layout, tables or a full-screen program, use a terminal UI library and clean
 | The log of another program, with its colors | `Styled` |
 | Arguments, and want a command line | `Join` (one argument: `Quote`) |
 | A foreign value to put into a command | `IsClean`, and `Join` only when it is true |
-| An error that may quote a foreign name | `Line(err.Error())` |
-| A `Style` to color with | `StyleFor(os.Stdout)`, or `NewStyle(bool)` for an option or a test |
+| An error that may quote a foreign name | `Line` of `err.Error()` |
+| A program that colors its output | `StyleFor`, or `NewStyle` for an option or a test |
 | A command line to show | `Style.Command` |
 | A label to make bold or dim | `Style.Bold`, `Style.Dim`, `Style.Paint` |
 | Styled text to measure, pad or compare | `Plain` |

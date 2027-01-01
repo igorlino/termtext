@@ -33,13 +33,13 @@ default:
 
 ## The looks of a command
 
-| Part | Example | Default |
-| --- | --- | --- |
-| `Command` | `git switch` | the color of the terminal's text |
-| `Flag` | `-c`, `--name` | cyan |
-| `Placeholder` | `<branch>` | yellow and underlined |
-| `Operator` | `&&`, `\|\|`, `\|`, `;` | the color of the terminal's text |
-| `Assignment` | `NAME=value` before a command | the color of the terminal's text |
+| Part | Default |
+| --- | --- |
+| `Command`, such as `git switch` | the color of the text |
+| `Flag`, such as `-c` or `--name` | cyan |
+| `Placeholder`, such as `<branch>` | yellow and underlined |
+| `Operator`: `&&`, `\|\|`, `\|`, `;` | the color of the text |
+| `Assignment`: `NAME=value` before a command | the color of the text |
 
 The command is as readable as the text around it on every theme, and a placeholder does not depend on color alone.
 
@@ -69,7 +69,8 @@ Pass the style into the code that prints, and give a test `NewStyle(false)` or `
 Compare styled text through `Plain`, so that a test does not depend on the color codes:
 
 ```go
-if got := termtext.Plain(out.Command(line)); got != "git switch <branch>" {
+got := termtext.Plain(out.Command(line))
+if got != "git switch <branch>" {
 	t.Errorf("got %q", got)
 }
 ```
