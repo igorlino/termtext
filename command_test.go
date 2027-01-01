@@ -35,6 +35,9 @@ func TestQuote(t *testing.T) {
 		"/a:~/b":       "'/a:~/b'",
 		"=ls":          "'=ls'",
 		"a=b":          "a=b",
+		"a==ls":        "'a==ls'",
+		"a=x:=ls":      "'a=x:=ls'",
+		"a=b=c":        "a=b=c",
 		"~/bin":        "'~/bin'",
 		"two words":    "'two words'",
 		"Your Name":    "'Your Name'",
@@ -87,6 +90,47 @@ func TestJoinGoesThroughAShell(t *testing.T) {
 		for i := range args {
 			if got[i] != args[i] {
 				t.Errorf("argument %d: %s read %q, want %q", i, sh, got[i], args[i])
+			}
+		}
+	}
+}
+
+// After export and its kind, a shell reads an argument as an assignment, and
+// expands more in its value: zsh reads "=ls" there as the path of ls, at the
+// start and after a colon.
+func TestQuoteInTheValueOfAnExport(t *testing.T) {
+	shells := posixShells()
+	if len(shells) == 0 {
+		t.Skip("no POSIX shell on this machine")
+	}
+	parts := []string{"", "=", ":", "~", "ls", ",", "+", "-", "%", "@", "/", "."}
+	var values []string
+	for _, a := range parts {
+		for _, b := range parts {
+			for _, c := range parts {
+				values = append(values, a+b+c+"ls")
+			}
+		}
+	}
+	var script strings.Builder
+	for _, v := range values {
+		script.WriteString(Join("export", "A="+v) + "; printf '%s\\n' \"$A\"\n")
+	}
+	for _, sh := range shells {
+		cmd := exec.Command(sh)
+		cmd.Stdin = strings.NewReader(script.String())
+		out, err := cmd.Output()
+		if err != nil {
+			t.Errorf("%s: %v", sh, err)
+		}
+		got := strings.Split(strings.TrimSuffix(string(out), "\n"), "\n")
+		if len(got) != len(values) {
+			t.Errorf("%s printed %d values, want %d", sh, len(got), len(values))
+			continue
+		}
+		for i, v := range values {
+			if got[i] != v {
+				t.Errorf("%s read %q for %s", sh, got[i], Join("export", "A="+v))
 			}
 		}
 	}

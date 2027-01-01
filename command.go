@@ -24,7 +24,8 @@ func Quote(s string) string {
 
 // plainWord reports whether a shell reads s as one word that stands for
 // itself: letters, digits and _ @ % + = : , . / - only, and "=" not at the
-// start, where zsh reads =name as the path of a command. A "~" is never
+// start or after "=" or ":". There zsh reads =name as the path of a command, in
+// the value of an assignment and of an argument of export. A "~" is never
 // plain: a shell expands it at the start of a word, and bash also after "="
 // and ":".
 func plainWord(s string) bool {
@@ -32,7 +33,7 @@ func plainWord(s string) bool {
 		c := s[i]
 		switch {
 		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
-		case c == '=' && i == 0:
+		case c == '=' && (i == 0 || s[i-1] == '=' || s[i-1] == ':'):
 			return false
 		case strings.IndexByte("_@%+=:,./-", c) >= 0:
 		default:
