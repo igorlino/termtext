@@ -5,6 +5,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+## 0.3.1 - 2027-01-01
+
 ### Added
 
 - `examples/untracked`, a small program that uses the package.
