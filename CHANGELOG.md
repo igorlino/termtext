@@ -5,6 +5,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+### Added
+
+- `Palette` has two more parts: `Operator` for `&&`, `||`, `|` and `;`, and `Assignment` for `NAME=value` before a command. `DefaultPalette` sets neither, so both stay in the color of the text.
+
+### Changed
+
+- A palette that sets `Command` gives no look to an operator or an assignment until it sets `Operator` and `Assignment`.
+- A space between two parts with different looks is outside the color codes. Before, it had the look of `Command`.
+- After an operator a new command starts, so a flag is one again when a `--` stood before the operator.
+- A `Palette` that is built without field names no longer compiles. Name the fields.
+
 ## 0.2.0 - 2026-12-31
 
 Version 0.1.0 is retracted: use this one.

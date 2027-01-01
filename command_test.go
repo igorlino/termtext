@@ -155,13 +155,49 @@ func TestCommand(t *testing.T) {
 func TestPalette(t *testing.T) {
 	green := NewStyle(true).WithPalette(Palette{Command: Green, Flag: Cyan, Placeholder: Yellow})
 	got := green.Command("dm run -v <file>")
-	want := "\x1b[32mdm run \x1b[39m\x1b[36m-v\x1b[39m\x1b[32m \x1b[39m\x1b[33m<file>\x1b[39m"
+	want := "\x1b[32mdm run\x1b[39m \x1b[36m-v\x1b[39m \x1b[33m<file>\x1b[39m"
 	if got != want {
 		t.Errorf("got %q\nwant %q", got, want)
 	}
 	same := NewStyle(true).WithPalette(Palette{Command: Bold, Flag: Bold, Placeholder: Bold})
 	if got, want := same.Command("dm -v <x>"), "\x1b[1mdm -v <x>\x1b[22m"; got != want {
 		t.Errorf("one look for all: got %q, want %q", got, want)
+	}
+}
+
+// Each part has its own mark here: [command] {flag} (placeholder) /operator/ _assignment_.
+func TestCommandParts(t *testing.T) {
+	style := NewStyle(true).WithPalette(Palette{Command: Green, Flag: Cyan, Placeholder: Yellow, Operator: Red, Assignment: Blue})
+	marks := strings.NewReplacer("[", "\x1b[32m", "{", "\x1b[36m", "(", "\x1b[33m", "/", "\x1b[31m", "_", "\x1b[34m", "!", "\x1b[39m")
+	for in, want := range map[string]string{
+		"brew update && brew upgrade x": "[brew update! /&&! [brew upgrade x!",
+		"a || b | c ; d":                "[a! /||! [b! /|! [c! /;! [d!",
+		"a; b -v;":                      "[a!/;! [b! {-v!/;!",
+		"A=1 B=2 dm x=y":                "_A=1! _B=2! [dm x=y!",
+		"a && A=1 b":                    "[a! /&&! _A=1! [b!",
+		"A=<n> dm":                      "_A=!(<n>! [dm!",
+		`A="x && <y>" dm`:               `_A="x && <y>"! [dm!`,
+		`dm "a && b" 'c;' ';'`:          `[dm "a && b" 'c;' ';'!`,
+		`dm "a b"; A=1 c`:               `[dm "a b"!/;! _A=1! [c!`,
+		`"A=1" dm`:                      `["A=1" dm!`,
+		`find . -name x \;`:             `[find .! {-name! [x \;!`,
+		"rm -- -x && dm -v":             "[rm -- -x! /&&! [dm! {-v!",
+		"dm --a=1 1A=2":                 "[dm! {--a![=1 1A=2!",
+		"dm a&&b 'open; A=1":            "[dm a&&b 'open; A=1!",
+		"  dm  -v  ":                    "  [dm!  {-v!  ",
+		"&& ;; =x":                      "/&&! /;!/;! [=x!",
+	} {
+		if got := style.Command(in); got != marks.Replace(want) {
+			t.Errorf("Command(%q)\n got %q\nwant %q", in, got, marks.Replace(want))
+		}
+	}
+	// A part that a palette does not set is plain, also in the default one.
+	old := NewStyle(true).WithPalette(Palette{Command: Green})
+	if got, want := old.Command("A=1 a && b"), marks.Replace("A=1 [a! && [b!"); got != want {
+		t.Errorf("parts that are not set: got %q, want %q", got, want)
+	}
+	if got := Highlight("A=1 a && b; c"); got != "A=1 a && b; c" {
+		t.Errorf("the default palette changed: %q", got)
 	}
 }
 
@@ -203,10 +239,10 @@ func TestPaint(t *testing.T) {
 }
 
 func FuzzCommand(f *testing.F) {
-	for _, seed := range []string{"", "git config --global user.name <name>", "a 'b c' -x", "\x1b[31m", "a\nb", "--x=\x1b]0;t\x07", "-- -x <a>", "<a><b>", "--f=<a>'<b>"} {
+	for _, seed := range []string{"", "git config --global user.name <name>", "a 'b c' -x", "\x1b[31m", "a\nb", "--x=\x1b]0;t\x07", "-- -x <a>", "<a><b>", "--f=<a>'<b>", "A=1 a && b; c", "A='x'; ;;"} {
 		f.Add(seed)
 	}
-	styles := []Style{NewStyle(true), NewStyle(true).WithPalette(Palette{Command: Green | Bold, Flag: Cyan, Placeholder: Yellow | Underline | Dim})}
+	styles := []Style{NewStyle(true), NewStyle(true).WithPalette(Palette{Command: Green | Bold, Flag: Cyan, Placeholder: Yellow | Underline | Dim, Operator: Red, Assignment: Blue})}
 	f.Fuzz(func(t *testing.T, s string) {
 		for _, style := range styles {
 			got := style.Command(s)

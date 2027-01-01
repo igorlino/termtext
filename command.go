@@ -75,6 +75,7 @@ func Join(args ...string) string {
 var (
 	flagToken   = regexp.MustCompile(`^--?[A-Za-z][A-Za-z0-9-]*(=.*)?$`)
 	placeholder = regexp.MustCompile(`<[^<>]+>`)
+	assignment  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
 )
 
 // Highlight returns one command line with the colors of DefaultPalette,
@@ -85,13 +86,18 @@ func Highlight(line string) string {
 }
 
 // Command returns one command line for a person to read and copy. The line
-// goes through Line first. With color on, a flag and a <placeholder> get the
-// looks of the palette, and the rest the look of Command.
+// goes through Line first. With color on, each part gets its look of the
+// palette, and the rest the look of Command.
 //
 // What is a flag: a word that starts with one or two dashes and a letter,
 // before a "--" that stands alone. Of --name=value only the name is a flag.
 // What is a placeholder: text in angle brackets inside one word, such as
-// <file> or --out=<dir>. Nothing inside quotes is a flag or a placeholder.
+// <file> or --out=<dir>. What is an operator: &&, ||, | or ; as a word, and a
+// ; at the end of a word. A new command starts after it. What is an
+// assignment: a word NAME=value before the name of a command; its value can
+// have quotes. Nothing else that has quotes is one of these.
+//
+// A space between two parts with different looks has no look.
 //
 // The only escape sequences in the result are the styles that Command adds,
 // and Plain of the result is Line(line).
@@ -100,50 +106,90 @@ func (s Style) Command(line string) string {
 	if !s.on || line == "" {
 		return line
 	}
-	var out, plain, tok strings.Builder
-	var quote rune
-	quoted, flags := false, true
-	flushPlain := func() {
-		out.WriteString(paint(s.palette.Command, plain.String()))
-		plain.Reset()
+	p := s.palette
+	var out, run, tok strings.Builder
+	spaces := "" // after run, and not yet part of it
+	flushRun := func() {
+		out.WriteString(paint(p.Command, run.String()))
+		out.WriteString(spaces)
+		run.Reset()
+		spaces = ""
 	}
+	// piece adds text in the look a. Text in the look of Command is kept in
+	// one run, with the spaces inside it.
 	piece := func(a Attr, text string) {
-		if a == s.palette.Command {
-			plain.WriteString(text)
-			return
+		switch {
+		case text == "":
+		case a == p.Command:
+			if run.Len() == 0 {
+				flushRun()
+			}
+			run.WriteString(spaces)
+			run.WriteString(text)
+			spaces = ""
+		default:
+			flushRun()
+			out.WriteString(paint(a, text))
 		}
-		flushPlain()
-		out.WriteString(paint(a, text))
+	}
+	// word adds text in the look a, and each placeholder in its own.
+	word := func(a Attr, text string) {
+		for {
+			at := placeholder.FindStringIndex(text)
+			if at == nil {
+				break
+			}
+			piece(a, text[:at[0]])
+			piece(p.Placeholder, text[at[0]:at[1]])
+			text = text[at[1]:]
+		}
+		piece(a, text)
+	}
+	var quote rune
+	quoted := false
+	// start: no name of a command yet. flags: no "--" yet.
+	start, flags := true, true
+	operator := func(t string) {
+		piece(p.Operator, t)
+		start, flags = true, true
 	}
 	flush := func() {
 		t := tok.String()
 		tok.Reset()
+		end := ""
+		if quote == 0 && len(t) > 1 && strings.HasSuffix(t, ";") && !strings.HasSuffix(t, `\;`) {
+			t, end = t[:len(t)-1], ";"
+		}
 		switch {
 		case t == "":
+		case start && assignment.MatchString(t):
+			if quoted {
+				piece(p.Assignment, t)
+			} else {
+				word(p.Assignment, t)
+			}
 		case quoted:
-			plain.WriteString(t)
+			piece(p.Command, t)
+			start = false
+		case t == "&&" || t == "||" || t == "|" || t == ";":
+			operator(t)
 		case t == "--":
-			flags = false
-			plain.WriteString(t)
+			piece(p.Command, t)
+			start, flags = false, false
 		default:
+			start = false
 			if flags && flagToken.MatchString(t) {
 				name := t
 				if i := strings.IndexByte(t, '='); i >= 0 {
 					name = t[:i]
 				}
-				piece(s.palette.Flag, name)
+				piece(p.Flag, name)
 				t = t[len(name):]
 			}
-			for {
-				at := placeholder.FindStringIndex(t)
-				if at == nil {
-					break
-				}
-				plain.WriteString(t[:at[0]])
-				piece(s.palette.Placeholder, t[at[0]:at[1]])
-				t = t[at[1]:]
-			}
-			plain.WriteString(t)
+			word(p.Command, t)
+		}
+		if end != "" {
+			operator(end)
 		}
 		quoted = false
 	}
@@ -159,12 +205,12 @@ func (s Style) Command(line string) string {
 			tok.WriteRune(c)
 		case c == ' ':
 			flush()
-			plain.WriteRune(c)
+			spaces += " "
 		default:
 			tok.WriteRune(c)
 		}
 	}
 	flush()
-	flushPlain()
+	flushRun()
 	return out.String()
 }

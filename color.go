@@ -99,11 +99,15 @@ func paint(a Attr, text string) string {
 	return "\x1b[" + strings.Join(on, ";") + "m" + text + "\x1b[" + strings.Join(off, ";") + "m"
 }
 
-// Palette holds the looks of the parts of a command line.
+// Palette holds the looks of the parts of a command line. Name the fields when
+// you build one: a later version can add a part. A part that is not set has
+// the look that the terminal gives its text.
 type Palette struct {
 	Command     Attr // the command and its plain arguments
 	Flag        Attr // -v, --name
 	Placeholder Attr // <file>
+	Operator    Attr // && || | ; between two commands
+	Assignment  Attr // NAME=value before a command
 }
 
 // DefaultPalette leaves the command in the color of the terminal's text, so

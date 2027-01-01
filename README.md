@@ -153,8 +153,12 @@ out = out.WithPalette(termtext.Palette{
     Command:     termtext.Green,
     Flag:        termtext.Cyan,
     Placeholder: termtext.Yellow | termtext.Underline,
+    Operator:    termtext.Bold,   // && || | ;
+    Assignment:  termtext.Yellow, // NAME=value before a command
 })
 ```
+
+A part that the palette does not set has the color of the terminal's text.
 
 What each color looks like is set by the theme of the terminal, which is the choice of its user.
 There are no themes, no 256 colors and no setting for the person at the terminal other than `NO_COLOR`.
