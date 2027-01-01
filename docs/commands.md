@@ -25,7 +25,8 @@ line := termtext.Join("git", "add", "--", name)
 ## Print it
 
 ```go
-out := termtext.StyleFor(os.Stdout) // once, where the program starts
+// Once, where the program starts.
+out := termtext.StyleFor(os.Stdout)
 fmt.Println("  " + out.Command(line))
 ```
 

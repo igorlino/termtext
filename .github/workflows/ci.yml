@@ -47,6 +47,9 @@ jobs:
             GOOS="${target%/*}" GOARCH="${target#*/}" go vet .
           done
       - run: go test -race ./...
+      - name: The website builds
+        if: matrix.os == 'ubuntu-latest' && matrix.go == 'stable'
+        run: scripts/site.sh "$RUNNER_TEMP/site"
       - name: Fuzz for a short time
         if: matrix.os == 'ubuntu-latest' && matrix.go == 'stable'
         run: |

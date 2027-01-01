@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>termtext: safe text for a terminal, in Go</title>
+<meta name="description" content="Print text that your program did not write, without letting it control the terminal. A Go package with no dependency: clean, quote and color.">
+<link rel="canonical" href="https://igorlino.github.io/termtext/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="termtext">
+<meta property="og:url" content="https://igorlino.github.io/termtext/">
+<meta property="og:title" content="termtext: safe text for a terminal, in Go">
+<meta property="og:description" content="Print text that your program did not write, without letting it control the terminal. A Go package with no dependency: clean, quote and color.">
+<meta property="og:image" content="https://igorlino.github.io/termtext/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="termtext: safe text for a terminal, in Go">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#07090d" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f6f8fa" media="(prefers-color-scheme: light)">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="theme.js"></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="nav">
+  <a class="brand" href="#main">termtext</a>
+  <nav aria-label="Sections">
+    <a href="#try">Try it</a>
+    <a href="#why">Why</a>
+    <a href="#start">Quickstart</a>
+    <a href="#call">What to call</a>
+    <a href="#docs">Docs</a>
+  </nav>
+  <div class="tools">
+    <button type="button" id="theme" class="theme" aria-label="Change the theme"><svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10 2.5a7.5 7.5 0 0 1 0 15z" fill="currentColor"/></svg></button>
+    <a class="btn" href="https://github.com/igorlino/termtext">GitHub</a>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <p class="eyebrow">Go package · standard library only · MIT</p>
+    <h1>A file name should not <span class="grad">control your terminal.</span></h1>
+    <p class="lede"><code>termtext</code> makes text that your program did not write safe to print, quotes a command so that a person can paste it, and colors that command.</p>
+    <div class="install"><code>go get github.com/igorlino/termtext</code><button type="button" class="copy" data-copy="go get github.com/igorlino/termtext" aria-label="Copy the install command">Copy</button></div>
+  </section>
+
+  <section id="try" aria-labelledby="try-title">
+    <h2 id="try-title">One name, two programs</h2>
+    <p class="sect-lede">Both programs print a scan result and a file name. Pick a name, or write your own.</p>
+    <noscript><p class="note">The demo needs JavaScript. The <a href="#start">quickstart</a> shows the same in text.</p></noscript>
+    <div id="demo" hidden>
+      <div id="presets" class="chips" role="group" aria-label="Names to try"></div>
+      <div class="field">
+        <label for="name">The file name, as a Go string</label>
+        <div><input id="name" type="text" spellcheck="false" autocomplete="off" autocapitalize="off" aria-describedby="what"><button type="button" id="replay" class="ghost">Replay</button></div>
+      </div>
+      <p id="what" class="what" role="status"></p>
+      <div class="two">
+        <figure class="term bad"><figcaption><i></i><i></i><i></i><span id="raw-title">without termtext</span></figcaption><div id="raw" class="screen"></div></figure>
+        <figure class="term good"><figcaption><i></i><i></i><i></i><span id="safe-title">with termtext</span></figcaption><div id="safe" class="screen"></div></figure>
+      </div>
+      <p class="verdict"><span id="verdict"></span></p>
+      <p class="fine">Without: the name as it is, in a small terminal written for this page. With: what <code>Line</code>, <code>IsClean</code> and <code>Style.Command</code> return, in the same terminal. What you type is cleaned by the Go package itself, which runs in your browser as WebAssembly, and it stays there.</p>
+    </div>
+  </section>
+
+  <section id="why" aria-labelledby="why-title">
+    <h2 id="why-title">Easy to get half right</h2>
+    <p class="sect-lede">A file name, a commit message or the answer of a server can hold escape sequences, and a terminal acts on them. Large tools had this fault: <code>kubectl</code> (<a href="https://nvd.nist.gov/vuln/detail/CVE-2021-25743">CVE-2021-25743</a>) and <code>git</code> (<a href="https://nvd.nist.gov/vuln/detail/CVE-2024-52005">CVE-2024-52005</a>).</p>
+    <div class="cards">
+      <article><h3>A check for ESC</h3><p>misses <code>U+009B</code>, the one-character form of <code>ESC [</code>.</p></article>
+      <article><h3>A check for control characters</h3><p>misses the characters that reorder or hide text, such as <code>U+202E</code>.</p></article>
+      <article><h3>A cleaned name in a command</h3><p>is a valid command for another file. <code>IsClean</code> says when to show none.</p></article>
+    </div>
+  </section>
+
+  <section id="start" aria-labelledby="start-title">
+    <h2 id="start-title">Quickstart</h2>
+    <p class="sect-lede">Go 1.22 or later. Color is on only when the output is a terminal and <code>NO_COLOR</code> is not set.</p>
+    <div class="code"><button type="button" class="copy" data-copy="code" aria-label="Copy the program">Copy</button><pre tabindex="0" role="region" aria-label="The program"><code id="code"><span class="k">package</span> main
+
+<span class="k">import</span> (
+	<span class="s">"fmt"</span>
+	<span class="s">"os"</span>
+
+	<span class="s">"github.com/igorlino/termtext"</span>
+)
+
+<span class="k">func</span> main() {
+	<span class="c">// Color only when stdout is a terminal.</span>
+	out := termtext.<span class="f">StyleFor</span>(os.Stdout)
+
+	<span class="k">for</span> _, name := <span class="k">range</span> []string{<span class="s">"release notes.txt"</span>, <span class="s">"invoice\u202efdp.exe"</span>} {
+		fmt.Println(termtext.<span class="f">Line</span>(name))
+		<span class="k">if</span> termtext.<span class="f">IsClean</span>(name) {
+			fmt.Println(<span class="s">"  "</span> + out.<span class="f">Command</span>(termtext.<span class="f">Join</span>(<span class="s">"git"</span>, <span class="s">"add"</span>, <span class="s">"--"</span>, name)))
+		} <span class="k">else</span> {
+			fmt.Println(<span class="s">"  no command: the name has hidden or control characters"</span>)
+			fmt.Printf(<span class="s">"  exact name: %+q\n"</span>, name)
+		}
+	}
+}</code></pre></div>
+    <p class="sub">It prints:</p>
+    <div class="code out"><pre tabindex="0" role="region" aria-label="The output">release notes.txt
+  git add -- 'release notes.txt'
+invoice�fdp.exe
+  no command: the name has hidden or control characters
+  exact name: "invoice\u202efdp.exe"</pre></div>
+  </section>
+
+  <section id="call" aria-labelledby="call-title">
+    <h2 id="call-title">What to call</h2>
+    <p class="sect-lede">Start from what you have. Clean first, then style: <code>Style.Command</code> does both in the right order.</p>
+    <dl class="calls">
+      <div><dt>A name, a path, a label: one row</dt><dd><code>Line</code></dd></div>
+      <div><dt>Prose that may span lines</dt><dd><code>Text</code></dd></div>
+      <div><dt>A field that must never print raw</dt><dd>the type <code>Untrusted</code></dd></div>
+      <div><dt>The whole standard error of a program</dt><dd><code>NewWriter</code></dd></div>
+      <div><dt>The log of another program, with its colors</dt><dd><code>Styled</code></dd></div>
+      <div><dt>Arguments, and want a command line</dt><dd><code>Join</code> (one argument: <code>Quote</code>)</dd></div>
+      <div><dt>A foreign value to put into a command</dt><dd><code>IsClean</code>, and <code>Join</code> only when it is true</dd></div>
+      <div><dt>An error that may quote a foreign name</dt><dd><code>Line</code> of <code>err.Error()</code></dd></div>
+      <div><dt>A program that colors its output</dt><dd><code>StyleFor</code>, or <code>NewStyle</code> for an option or a test</dd></div>
+      <div><dt>A command line to show</dt><dd><code>Style.Command</code></dd></div>
+      <div><dt>A label to make bold or dim</dt><dd><code>Style.Bold</code>, <code>Style.Dim</code>, <code>Style.Paint</code></dd></div>
+      <div><dt>Styled text to measure, pad or compare</dt><dd><code>Plain</code></dd></div>
+      <div><dt>A name to check, not to clean</dt><dd><code>IsName</code>, <code>IsWord</code></dd></div>
+    </dl>
+  </section>
+
+  <section id="limits" aria-labelledby="limits-title">
+    <h2 id="limits-title">Know the limits</h2>
+    <div class="cards">
+      <article><h3>Version 0</h3><p>In early development, and maintained by one person. <a href="https://github.com/igorlino/termtext/blob/main/docs/stability.md">What stays the same</a> lists the points that hold.</p></article>
+      <article><h3>POSIX shells</h3><p>Commands are quoted for <code>sh</code>, <code>bash</code>, <code>zsh</code> and <code>dash</code>, and not for <code>fish</code>, <code>cmd.exe</code> or PowerShell.</p></article>
+      <article><h3>Text, not layout</h3><p>It does not measure width, wrap or draw boxes, and it does not judge a name that looks like another name.</p></article>
+    </div>
+  </section>
+
+  <section id="docs" aria-labelledby="docs-title">
+    <h2 id="docs-title">Documentation</h2>
+    <ul class="links">
+      <li><a href="https://github.com/igorlino/termtext/blob/main/docs/foreign-text.md"><b>Foreign text</b>a name, a field, a stream or a log</a></li>
+      <li><a href="https://github.com/igorlino/termtext/blob/main/docs/commands.md"><b>Commands to paste</b>placeholders and foreign values</a></li>
+      <li><a href="https://github.com/igorlino/termtext/blob/main/docs/color.md"><b>Color</b>options, palettes and tests</a></li>
+      <li><a href="https://github.com/igorlino/termtext/blob/main/docs/for-agents.md"><b>Programs and agents</b>output that is read by a machine</a></li>
+      <li><a href="https://github.com/igorlino/termtext/blob/main/docs/mistakes.md"><b>Common mistakes</b>and what to do instead</a></li>
+      <li><a href="https://github.com/igorlino/termtext/blob/main/SECURITY.md"><b>Security</b>each character that is replaced</a></li>
+      <li><a href="https://pkg.go.dev/github.com/igorlino/termtext"><b>Package documentation</b>each function, on pkg.go.dev</a></li>
+    </ul>
+  </section>
+</main>
+
+<footer>
+  <span>termtext · <a href="https://github.com/igorlino/termtext/blob/main/LICENSE">MIT</a> · from the author of <a href="https://igorlino.github.io/justz/">justz</a></span>
+  <span><a href="https://github.com/igorlino/termtext/blob/main/CHANGELOG.md">Changelog</a> · <a href="https://github.com/igorlino/termtext/issues">Issues</a> · <a href="https://github.com/igorlino/termtext/blob/main/CONTRIBUTING.md">Contributing</a></span>
+</footer>
+
+<p id="status" class="sr-only" role="status"></p>
+<script src="presets.js"></script>
+<script src="terminal.js"></script>
+<script src="site.js"></script>
+</body>
+</html>
