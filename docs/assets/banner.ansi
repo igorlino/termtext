@@ -1,0 +1,13 @@
+$ go run ./examples/untracked
+[1mrelease notes.txt[22m
+  git add -- 'release notes.txt'
+
+[1minvoice�fdp.exe[22m
+  [31mno command: the name has hidden or control characters[39m
+  exact name: "invoice\u202efdp.exe"
+
+[1mbuild�[2K�[1A.log[22m
+  [31mno command: the name has hidden or control characters[39m
+  exact name: "build\x1b[2K\x1b[1A.log"
+
+Then, with your own message: git commit [36m-m[39m [4;33m<message>[24;39m
