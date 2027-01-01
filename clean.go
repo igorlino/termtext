@@ -26,7 +26,7 @@ func Text(s string) string {
 //
 // The result is for a person to read. It is not the value any more: a name
 // with a line end and a name with a space look the same. Give a program the
-// exact value in another way, such as JSON, and see IsClean.
+// value that was not cleaned, such as in JSON, and see IsClean.
 func Line(s string) string {
 	return clean(s, true)
 }
@@ -46,13 +46,17 @@ func IsClean(s string) bool {
 // terminal as it is through fmt, with the exceptions below.
 //
 // Four ways around it stay open, because a type cannot close them:
-// a conversion (string(u), also in a concatenation), a struct with an
-// unexported field of this type that is printed as a whole, an error that
-// wraps the raw text, and the verb %p, which is wrong for a string and which
+// a conversion (string(u), also in a concatenation), a struct that is printed
+// as a whole and has an unexported field that is or holds this type, an error
+// that wraps the raw text, and the verb %p, which is wrong for a string and which
 // fmt answers itself. NewWriter covers a whole stream.
 //
-// Package encoding/json writes the exact value, not the cleaned one. That is
-// meant: JSON is for a program, which needs the real name.
+// Package encoding/json writes the value and not the cleaned one. That is
+// meant: JSON is for a program, which needs the real name. Bytes that are not
+// UTF-8 become U+FFFD there, as for every Go string.
+//
+// The verb %+q shows the cleaned text too. For the exact value, give it
+// string(u).
 type Untrusted string
 
 // String returns the text as Line gives it.
@@ -72,7 +76,7 @@ const (
 	esc      = "\x1b"
 	sgrReset = "\x1b[0m"
 	// The longest sequence that Styled reads as one. A color for the text
-	// and one for the background, both with 24 bits, take 39 bytes.
+	// and one for the background, both with 24 bits, take less than 40 bytes.
 	maxSeq = 96
 	// The longest operating system command (title, link) that Styled drops.
 	maxOSC = 2048
@@ -82,8 +86,9 @@ const (
 // installer. It differs from Text in three points:
 //
 //   - A color or style sequence (ESC [ numbers m) stays.
-//   - Another complete control sequence, such as a cursor move, a cleared
-//     line, a window title or a link, is removed without a mark.
+//   - Another complete sequence that starts with ESC [ or ESC ], such as a
+//     cursor move, a cleared line, a window title or a link, is removed
+//     without a mark.
 //   - A carriage return alone becomes a line end, so each state of a progress
 //     line is a row.
 //
@@ -95,6 +100,9 @@ const (
 // not only untidy. The closing reset also ends a style of the caller, and a
 // color that is open at a line end runs into the next row: to indent a log,
 // split it into lines and pass each line to Styled.
+//
+// Styled keeps the colors whatever the output is. When Style.Color is false,
+// pass the result through Plain.
 func Styled(s string) string {
 	if !strings.Contains(s, esc) && !strings.Contains(s, "\r") {
 		return Text(s)
@@ -102,27 +110,27 @@ func Styled(s string) string {
 	s = strings.ReplaceAll(s, "\r\n", "\n")
 	s = strings.ReplaceAll(s, "\r", "\n")
 	var b strings.Builder
-	open := false
+	open, selector := false, false
 	for {
 		i := strings.Index(s, esc)
 		if i < 0 {
 			break
 		}
-		b.WriteString(Text(s[:i]))
+		b.WriteString(textAfter(s[:i], &selector))
 		s = s[i:]
 		n, keep := sequence(s)
 		switch {
 		case n == 0:
 			// Not a complete sequence: the ESC is replaced like any other.
 			b.WriteRune(replacement)
-			n = 1
+			n, selector = 1, false
 		case keep:
 			b.WriteString(s[:n])
 			open = s[:n] != sgrReset && s[:n] != "\x1b[m"
 		}
 		s = s[n:]
 	}
-	b.WriteString(Text(s))
+	b.WriteString(textAfter(s, &selector))
 	out := b.String()
 	if !open {
 		return out
@@ -197,9 +205,10 @@ func sgrLen(s string) int {
 }
 
 // Plain returns s without the color and style sequences in it: the text of
-// what Styled, Highlight or a Style returned. Use it to measure or pad such a
-// text, and to compare it in a test. It removes nothing else, so it does not
-// make a foreign text safe; that is what Text and Line are for.
+// what Styled, Highlight or a Style returned. Use it before you measure or pad
+// such a text (len counts bytes, not columns), and to compare it in a test. It
+// removes nothing else, so it does not make a foreign text safe; that is what
+// Text and Line are for.
 func Plain(s string) string {
 	if !strings.Contains(s, "\x1b[") {
 		return s
@@ -221,6 +230,22 @@ func Plain(s string) string {
 	}
 	b.WriteString(s)
 	return b.String()
+}
+
+// textAfter is Text for the next piece of a text that is cleaned in pieces.
+// *selector says whether the piece before ended in a variation selector, and
+// textAfter sets it for the next piece. An empty piece changes nothing.
+func textAfter(s string, selector *bool) string {
+	if s == "" {
+		return ""
+	}
+	out := Text(s)
+	if first, size := utf8.DecodeRuneInString(s); *selector && variationSelector(first) {
+		out = string(replacement) + out[size:]
+	}
+	last, _ := utf8.DecodeLastRuneInString(s)
+	*selector = variationSelector(last)
+	return out
 }
 
 func clean(s string, oneLine bool) string {
@@ -349,6 +374,8 @@ type writer struct {
 	w    io.Writer
 	tail []byte // the start of a character that the last write ended in
 	cr   bool   // the last write ended in a carriage return
+	// the text so far ends in a variation selector
+	selector bool
 }
 
 // NewWriter returns a writer that passes everything through Text, for the
@@ -359,6 +386,10 @@ type writer struct {
 // the writer holds an unfinished character, and a carriage return at the end
 // of a write, until the next write. It reports the length of what it was
 // given, and 0 with the error when the writer below fails.
+//
+// What is held at the end of the program is never written: there is no flush.
+// The writer is not safe for concurrent use. Package log and the handlers of
+// log/slog lock around their writes; calls of fmt.Fprintf do not.
 //
 // Do not write colored text to it: the color codes are escape sequences, and
 // they are replaced too. A progress line that returns with a carriage return
@@ -389,7 +420,7 @@ func (x *writer) Write(p []byte) (int, error) {
 	if len(data) == 0 {
 		return len(p), nil
 	}
-	if _, err := io.WriteString(x.w, Text(string(data))); err != nil {
+	if _, err := io.WriteString(x.w, textAfter(string(data), &x.selector)); err != nil {
 		return 0, err
 	}
 	return len(p), nil

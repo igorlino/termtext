@@ -5,6 +5,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## Unreleased
 
+### Fixed
+
+- `Quote` left a word with `==` or `:=` without quotes. zsh reads `=name` there as the path of a command, in the value of an argument of `export`.
+- `NewWriter` and `Styled` let a second variation selector pass when the two were in different writes, or on two sides of an escape sequence.
+
 ## 0.3.0 - 2027-01-01
 
 ### Added

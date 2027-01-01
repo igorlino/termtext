@@ -1,6 +1,7 @@
 package termtext
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -27,10 +28,10 @@ func TestTextAndLine(t *testing.T) {
 		{"del", "D\x7f", "D�", "D�"},
 		{"c1 csi", "x\u009by", "x�y", "x�y"},
 		{"c1 nel", "x\u0085y", "x�y", "x�y"},
-		{"line separators", "a b c", "a�b�c", "a�b�c"},
-		{"bidi override", "a‮b", "a�b", "a�b"},
-		{"bidi isolate", "a⁦b⁩", "a�b�", "a�b�"},
-		{"deprecated format", "a⁪b", "a�b", "a�b"},
+		{"line separators", "a\u2028b\u2029c", "a�b�c", "a�b�c"},
+		{"bidi override", "a\u202eb", "a�b", "a�b"},
+		{"bidi isolate", "a\u2066b\u2069", "a�b�", "a�b�"},
+		{"deprecated format", "a\u206ab", "a�b", "a�b"},
 		{"tag characters", "a\U000e0041b", "a�b", "a�b"},
 		{"invalid utf-8", "a\xffb", "a�b", "a�b"},
 		{"interlinear annotation", "a\ufff9b\ufffac\ufffbd", "a�b�c�d", "a�b�c�d"},
@@ -38,9 +39,9 @@ func TestTextAndLine(t *testing.T) {
 		{"one ideographic variation selector kept", "葛\U000e0100飾", "葛\U000e0100飾", "葛\U000e0100飾"},
 		// Text that must survive.
 		{"cjk and emoji", "日本語 🚀", "日本語 🚀", "日本語 🚀"},
-		{"zwj emoji", "👩‍💻", "👩‍💻", "👩‍💻"},
+		{"zwj emoji", "👩\u200d💻", "👩\u200d💻", "👩\u200d💻"},
 		{"zero width and bom kept", "a\u200bb\u200cc\u2060d\ufeffe", "a\u200bb\u200cc\u2060d\ufeffe", "a\u200bb\u200cc\u2060d\ufeffe"},
-		{"rtl marks kept", "a‎b‏c؜d", "a‎b‏c؜d", "a‎b‏c؜d"},
+		{"rtl marks kept", "a\u200eb\u200fc\u061cd", "a\u200eb\u200fc\u061cd", "a\u200eb\u200fc\u061cd"},
 		{"arabic and hebrew", "مرحبا שלום", "مرحبا שלום", "مرحبا שלום"},
 		{"variation selector kept", "❤️", "❤️", "❤️"},
 		{"em dash and quotes", "a — “b”", "a — “b”", "a — “b”"},
@@ -153,6 +154,41 @@ func TestWriter(t *testing.T) {
 		if out := strings.Join(got, ""); out != tt.want {
 			t.Errorf("%s: got %q, want %q", tt.name, out, tt.want)
 		}
+	}
+}
+
+// A second variation selector is replaced also when something that does not
+// reach the output, or a write, is between the two.
+func TestSplitVariationSelectors(t *testing.T) {
+	const one, two = "\ufe0f", "\ufe0e"
+	var got strings.Builder
+	w := NewWriter(&got)
+	for _, in := range []string{"a" + one, "", two, two[:1], two[1:] + "b" + one, "c" + two} {
+		if _, err := w.Write([]byte(in)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want := "a" + one + "��b" + one + "c" + two; got.String() != want {
+		t.Errorf("NewWriter: got %+q, want %+q", got.String(), want)
+	}
+	for in, want := range map[string]string{
+		"a" + one + "\x1b[2K" + two:             "a" + one + "�",
+		"a" + one + "\x1b[1m" + two + "\x1b[0m": "a" + one + "\x1b[1m�\x1b[0m",
+		"a" + one + "\x1b[2Kb" + two:            "a" + one + "b" + two,
+		"a" + one + "\x1b" + two:                "a" + one + "�" + two,
+	} {
+		if got := Styled(in); got != want {
+			t.Errorf("Styled(%+q) = %+q, want %+q", in, got, want)
+		}
+	}
+}
+
+// JSON is for a program, so it is not cleaned. docs/for-agents.md names the
+// two limits that this shows.
+func TestUntrustedInJSON(t *testing.T) {
+	got, err := json.Marshal(Untrusted("a\u202e\x1b\xffb"))
+	if want := "\"a\u202e\\u001b\\ufffdb\""; err != nil || strings.ReplaceAll(string(got), "�", "\\ufffd") != want {
+		t.Errorf("got %+q, %v; want %+q", got, err, want)
 	}
 }
 
