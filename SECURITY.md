@@ -14,10 +14,11 @@
 
 `Line` also turns a newline and a tab into a space.
 
-`Styled` keeps color and style sequences on purpose, and removes other complete control sequences.
+`Styled` keeps color and style sequences on purpose, and removes other complete `ESC [` and `ESC ]` sequences.
 A kept sequence can hide text, so `Styled` is for output that is untidy, not hostile.
 
 `Quote` and `Join` promise that `sh`, `bash`, `zsh` and `dash` read the result as the arguments that were given.
+The first word is an exception: a shell reads `name=value` as an assignment there, and a word such as `if` as its own.
 They do not clean the text: print the result through `Line` or a `Style`.
 
 `Style.Command` and `Highlight` clean the line first, so the only escape sequences in the result are the styles that they add.
@@ -39,8 +40,9 @@ Some of them have no width, and some can be used to make one name look like anot
 - A terminal can have a fault of its own that plain text reaches.
 - Characters that look like other characters stay as they are: this package does not judge a name.
 - A cleaned command is a valid command for another value; `IsClean` says when that is so.
-- `Untrusted` has four ways around it, which its documentation names: a conversion, a struct with an unexported field of the type, a wrapped error, and the verb `%p`.
-- `encoding/json` writes an `Untrusted` value as it is. JSON is for a program; do not print it on a terminal for a person without cleaning.
+- `Untrusted` has four ways around it, which its documentation names: a conversion, a struct with an unexported field that is or holds the type, a wrapped error, and the verb `%p`.
+- `encoding/json` writes an `Untrusted` value without cleaning it.
+  JSON is for a program; do not print it on a terminal for a person without cleaning.
 - `Quote` is not for `fish`, `cmd.exe` or PowerShell.
 - Text that is a readable instruction for an AI agent is still readable after cleaning.
 - The Windows console code of `ColorEnabled` is built and vetted in CI, and it has not been tried on a real console.

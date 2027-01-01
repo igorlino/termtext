@@ -7,26 +7,26 @@ import (
 	"github.com/igorlino/termtext"
 )
 
-// A program that names a branch and offers a command for it.
+// A program that names a file and offers a command for it.
 func Example() {
-	branch := "fix/the typo" // from git, so not written by this program
+	name := "release notes.txt" // from the disk, so not written by this program
 	out := termtext.StyleFor(os.Stdout)
 
-	fmt.Printf("branch %s is behind\n", termtext.Line(branch))
-	if termtext.IsClean(branch) {
-		fmt.Println("  " + out.Command(termtext.Join("git", "pull", "origin", branch)))
+	fmt.Printf("%s is not in git\n", termtext.Line(name))
+	if termtext.IsClean(name) {
+		fmt.Println("  " + out.Command(termtext.Join("git", "add", "--", name)))
 	} else {
 		fmt.Println("  its name has control characters, so no command is shown")
 	}
 	// Output:
-	// branch fix/the typo is behind
-	//   git pull origin 'fix/the typo'
+	// release notes.txt is not in git
+	//   git add -- 'release notes.txt'
 }
 
 func ExampleLine() {
-	branch := "fix/typo\x1b]0;a new title\x07\nand a forged row"
-	fmt.Println(termtext.Line(branch))
-	// Output: fix/typo�]0;a new title� and a forged row
+	name := "notes.txt\x1b]0;a new title\x07\nand a forged row"
+	fmt.Println(termtext.Line(name))
+	// Output: notes.txt�]0;a new title� and a forged row
 }
 
 func ExampleText() {
@@ -40,13 +40,13 @@ func ExampleText() {
 func ExampleIsClean() {
 	for _, name := range []string{"notes.txt", "notes\n.txt"} {
 		if termtext.IsClean(name) {
-			fmt.Println(termtext.Join("rm", name))
+			fmt.Println(termtext.Join("rm", "--", name))
 		} else {
 			fmt.Printf("%s: the name has control characters, remove it by hand\n", termtext.Line(name))
 		}
 	}
 	// Output:
-	// rm notes.txt
+	// rm -- notes.txt
 	// notes .txt: the name has control characters, remove it by hand
 }
 

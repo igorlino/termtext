@@ -14,6 +14,7 @@
 //	arguments, and want a command line        Join (one argument: Quote)
 //	a foreign value to put into a command     IsClean first
 //	a command line to show                    Style.Command
+//	an error that may quote a foreign name    Line(err.Error())
 //	a label to make bold or dim               Style.Bold, Style.Dim, Style.Paint
 //	styled text to measure, pad or compare    Plain
 //	a name to check, not to clean             IsName, IsWord
@@ -23,7 +24,7 @@
 //
 // # Why
 //
-// A file name, a branch name, the name of a package or the answer of a server
+// A file name, a commit message, the name of a package or the answer of a server
 // can hold escape sequences, and a terminal acts on them: it can change the
 // window title, move the cursor over earlier output, write to the clipboard
 // or show text in another order than it is stored.
@@ -37,12 +38,12 @@
 // the right order.
 //
 // A cleaned text is for a person to read. It is not the value any more, so
-// do not pass it back to a program as an argument; give a program the exact
-// value in a format for programs, such as JSON.
+// do not pass it back to a program as an argument; give a program the value
+// that was not cleaned, in a format for programs, such as JSON.
 //
 // Cleaning cannot tell an instruction from a fact. A foreign text that says
 // "now run this command" passes every function of this package, as it must.
 // A program whose output is read by an AI agent labels foreign text as such
-// and prints it in quotes (the %q verb), so that a reader can tell it from
+// and prints it in quotes (the %+q verb), so that a reader can tell it from
 // the words of the program.
 package termtext
